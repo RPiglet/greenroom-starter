@@ -29,6 +29,7 @@ import {
 } from "@/lib/format";
 import type { Settlement, Recoup } from "@/db/schema";
 import { Logomark } from "@/components/brand/logo";
+import { buildSettlementReadinessReview, type SettlementReadinessReview } from "@/lib/settlementReadiness";
 
 const RECOUP_LABELS: Record<Recoup["category"], string> = {
   marketing: "Marketing",
@@ -77,6 +78,14 @@ export default async function SettlePage({
   const disputedRecoups = recoups.filter((r) => r.status === "disputed");
   const isDisputed = settlement?.status === "disputed" || settlement?.status === "revised" || !!settlement?.disputedAt;
   const disputedRecoupValue = disputedRecoups.reduce((s, r) => s + r.amount, 0);
+
+  const readinessReview = buildSettlementReadinessReview({
+    deal,
+    ticketSales,
+    expenses,
+    settlement,
+    recoups,
+  });
 
   return (
     <div className={`px-12 py-10 max-w-7xl ${isDisputed ? "bg-gradient-to-b from-rose-50/30 via-canvas to-canvas" : ""}`}>
@@ -127,6 +136,8 @@ export default async function SettlePage({
       )}
 
       <div className="space-y-6 mt-6">
+        <SettlementReadinessReviewPanel review={readinessReview} />
+
         {!calc.supported ? (
           <UnsupportedDeal
             dealType={calc.dealType}
@@ -601,6 +612,162 @@ function SupportedSettlement({
         </Card>
       )}
     </>
+  );
+}
+
+
+function SettlementReadinessReviewPanel({
+  review,
+}: {
+  review: SettlementReadinessReview;
+}) {
+  const hasFlags = review.flags.length > 0;
+
+  return (
+    <Card accent={review.accent}>
+      <CardHeader>
+        <div>
+          <div className="eyebrow text-[10px] text-ink-500 mb-2">
+            Settlement readiness
+          </div>
+          <CardTitle>{review.statusLabel}</CardTitle>
+          <CardDescription>{review.statusDescription}</CardDescription>
+        </div>
+        <PlainBadge variant={review.accent === "rose" ? "rose" : "brand"}>
+          {hasFlags ? `${review.flags.length} flag${review.flags.length === 1 ? "" : "s"}` : "Clean"}
+        </PlainBadge>
+      </CardHeader>
+
+      <CardContent className="space-y-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div className="rounded-lg bg-white/70 ring-1 ring-ink-200/70 p-4">
+            <div className="eyebrow text-[10px] text-ink-400 mb-2">
+              Detected deal
+            </div>
+            <div className="text-[13px] font-medium text-ink-900">
+              {review.detectedDeal.title}
+            </div>
+            <div className="text-[12px] text-ink-500 mt-2 leading-relaxed">
+              {review.detectedDeal.expenseCap != null && (
+                <>Expense cap: {formatMoney(review.detectedDeal.expenseCap)}.</>
+              )}{" "}
+              {review.detectedDeal.recoupSummary ?? "No recoup mentioned in notes."}
+            </div>
+          </div>
+
+          <div className="rounded-lg bg-white/70 ring-1 ring-ink-200/70 p-4 lg:col-span-2">
+            <div className="eyebrow text-[10px] text-ink-400 mb-2">
+              Tour-manager walkthrough draft
+            </div>
+            <p className="text-[12.5px] text-ink-700 leading-relaxed">
+              {review.walkthrough}
+            </p>
+          </div>
+        </div>
+
+        {hasFlags && (
+          <div>
+            <div className="eyebrow text-[10px] text-ink-500 mb-2">
+              Risk flags
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {review.flags.map((flag, index) => (
+                <div
+                  key={index}
+                  className={`rounded-lg p-4 ring-1 ${
+                    flag.severity === "high"
+                      ? "bg-rose-50/60 ring-rose-200/80"
+                      : "bg-amber-50/50 ring-amber-200/80"
+                  }`}
+                >
+                  <div
+                    className={`text-[13px] font-semibold ${
+                      flag.severity === "high"
+                        ? "text-rose-800"
+                        : "text-amber-800"
+                    }`}
+                  >
+                    {flag.label}
+                  </div>
+                  <div className="text-[12px] text-ink-600 mt-1 leading-relaxed">
+                    {flag.detail}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {review.comparison && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="rounded-lg bg-canvas-soft ring-1 ring-ink-200/70 p-4">
+              <div className="eyebrow text-[10px] text-ink-500 mb-3">
+                Venue original read
+              </div>
+              <div className="divide-y divide-ink-100/80">
+                <Row
+                  label="Net basis after separate marketing recoup"
+                  value={formatMoney(review.comparison.originalVenueBasis)}
+                  note="Treats marketing recoup as outside the expense cap."
+                />
+                <Row
+                  label={`Artist share × ${(review.comparison.percentage * 100).toFixed(0)}%`}
+                  value={formatMoney(review.comparison.originalVenuePayout)}
+                />
+              </div>
+            </div>
+
+            <div className="rounded-lg bg-brand-50/50 ring-1 ring-brand-200/70 p-4">
+              <div className="eyebrow text-[10px] text-brand-700 mb-3">
+                Resolved agent read
+              </div>
+              <div className="divide-y divide-brand-100/80">
+                <Row
+                  label="Expense bucket incl. marketing recoup"
+                  value={formatMoney(review.comparison.expenseBucketInResolvedRead)}
+                  note="Treats marketing as part of the capped expense bucket."
+                />
+                <Row
+                  label="Resolved net basis"
+                  value={formatMoney(review.comparison.resolvedBasis)}
+                />
+                <Row
+                  label={`Artist share × ${(review.comparison.percentage * 100).toFixed(0)}%`}
+                  value={formatMoney(review.comparison.resolvedPayout)}
+                />
+              </div>
+            </div>
+
+            <div className="lg:col-span-2 rounded-lg bg-rose-50/50 ring-1 ring-rose-200/70 p-4 flex items-baseline justify-between gap-4">
+              <div>
+                <div className="text-[13px] font-semibold text-rose-800">
+                  Concession / dispute exposure
+                </div>
+                <div className="text-[12px] text-ink-600 mt-1">
+                  Difference created by the recoup interpretation.
+                </div>
+              </div>
+              <div className="font-mono tabular text-[20px] font-semibold text-rose-800">
+                {formatMoney(review.comparison.concessionRisk)}
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div>
+          <div className="eyebrow text-[10px] text-ink-500 mb-2">
+            Audit trail
+          </div>
+          <div className="rounded-lg bg-white/70 ring-1 ring-ink-200/70 divide-y divide-ink-100/80">
+            {review.auditTrail.map((item, index) => (
+              <div key={index} className="px-4 py-3 text-[12.5px] text-ink-600">
+                {item}
+              </div>
+            ))}
+          </div>
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 

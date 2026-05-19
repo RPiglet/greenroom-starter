@@ -265,3 +265,36 @@ If you're stuck, email the hiring contact. We'd rather you ask than burn an hour
 ---
 
 Welcome to The Crescent.
+
+
+## Case study submission: Settlement Readiness Review
+
+This branch adds a focused prototype for Settlement Readiness Review for Vs deals with recoup ambiguity.
+
+### What changed
+
+- Added a new Settlement readiness panel to the settlement page.
+- Added deterministic review logic in lib/settlementReadiness.ts.
+- Added a case memo in docs/memo.md.
+
+### Demo path
+
+Open the seeded Coastal Spell dispute:
+
+1. npm install
+2. npm run db:reset
+3. npm run dev
+4. Visit http://localhost:3000/shows/show_coastal_spell_dispute/settle
+
+The prototype shows:
+
+- ambiguous marketing recoup detection;
+- disputed recoup flag;
+- side-by-side interpretation comparison;
+- $720 dispute exposure;
+- tour-manager walkthrough draft;
+- audit trail.
+
+### Scope note
+
+This is not a universal settlement calculator. I intentionally focused on the trust and explainability layer around ambiguous Vs deals, because that is where the current product loses Mariana, the tour manager, and the agent.
